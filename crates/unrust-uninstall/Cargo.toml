@@ -1,0 +1,9 @@
+[package]
+name = "unrust-uninstall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+unrust-core = { path = "../unrust-core" }
+unrust-registry = { path = "../unrust-registry" }

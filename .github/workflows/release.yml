@@ -1,0 +1,129 @@
+name: Release
+
+# Push a tag like v0.1.0 -> builds x64 + ARM64 portable binaries,
+# publishes SHA256SUMS.txt and latest.json (consumed by the in-app updater)
+# on a GitHub Release.
+#
+# If one arch build fails, the release job still publishes the other arch
+# alone (latest.json then lists only the arches present).
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            arch_key: x86_64
+          - target: aarch64-pc-windows-msvc
+            arch_key: aarch64
+    steps:
+      - uses: actions/checkout@v4
+
+      # Cross-linking aarch64-pc-windows-msvc on the x64 runner uses the
+      # ARM64 MSVC build tools from the runner image's Visual Studio
+      # install; if that ever breaks, the release job below still ships
+      # x86_64 on its own.
+      - name: Install Rust (stable, MSVC) + target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }} -p unrust-app
+
+      - name: Stage artifacts
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $exe = "target/${{ matrix.target }}/release/unrust.exe"
+          if (-not (Test-Path $exe)) { throw "built exe not found: $exe" }
+          $stage = "dist/${{ matrix.arch_key }}"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item $exe "$stage/unrust-$version-${{ matrix.target }}.exe"
+          foreach ($extra in @('LICENSE', 'README.md')) {
+            if (Test-Path $extra) {
+              $destName = if ($extra -eq 'LICENSE') { 'LICENSE.txt' } else { $extra }
+              Copy-Item $extra "$stage/$destName"
+            } else {
+              Write-Warning "optional file $extra not found; skipping"
+            }
+          }
+          Compress-Archive -Path "$stage/*" -DestinationPath "dist/unrust-$version-${{ matrix.target }}.zip"
+          Get-ChildItem dist -Recurse | Select-Object -ExpandProperty FullName
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch_key }}
+          path: dist/**
+          if-no-files-found: error
+
+  release:
+    needs: build
+    # `!cancelled()` (a status check function) drops the implicit success()
+    # requirement, so this job runs even when one matrix leg failed but the
+    # other produced an artifact. It still never runs on cancellation.
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist-all
+          merge-multiple: true
+
+      - name: Checksums and latest.json
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          $lines = @()
+          $assets = @{}
+          foreach ($arch in @('x86_64', 'aarch64')) {
+            $triple = "$arch-pc-windows-msvc"
+            $exeName = "unrust-$version-$triple.exe"
+            $zipName = "unrust-$version-$triple.zip"
+            $exePath = Get-ChildItem -Path dist-all -Recurse -Filter $exeName | Select-Object -First 1 -ExpandProperty FullName
+            if (-not $exePath) {
+              Write-Warning "missing $exeName; skipping arch $arch (its build may have failed)"
+              continue
+            }
+            $hash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $exeName"
+            $assets[$arch] = @{
+              url        = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$exeName"
+              exe_url    = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$exeName"
+              zip_url    = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$zipName"
+              sha256     = $hash
+              exe_sha256 = $hash
+            }
+          }
+          if ($assets.Count -eq 0) { throw "no release artifacts found for any arch" }
+          $lines -join "`n" | Set-Content -Encoding ascii "SHA256SUMS.txt"
+          @{ version = $version; assets = $assets } | ConvertTo-Json -Depth 4 | Set-Content -Encoding ascii "latest.json"
+          Get-Content SHA256SUMS.txt; Get-Content latest.json
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: unrust ${{ github.ref_name }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist-all/**/*.exe
+            dist-all/**/*.zip
+            SHA256SUMS.txt
+            latest.json

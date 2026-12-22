@@ -1,0 +1,23 @@
+[package]
+name = "unrust-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "unrust"
+path = "src/main.rs"
+
+[dependencies]
+unrust-core = { path = "../unrust-core" }
+unrust-registry = { path = "../unrust-registry" }
+unrust-scanner = { path = "../unrust-scanner" }
+unrust-uninstall = { path = "../unrust-uninstall" }
+unrust-store = { path = "../unrust-store" }
+unrust-startup = { path = "../unrust-startup" }
+unrust-tracker = { path = "../unrust-tracker" }
+unrust-updater = { path = "../unrust-updater" }
+eframe.workspace = true
+egui.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,26 @@
+{
+  "machine": {
+    "cpu": "13th Gen Intel(R) Core(TM) i7-1355U",
+    "os": "Microsoft Windows 11 Enterprise N LTSC",
+    "measured_at": "2026-12-22T16:07:06.5116431-03:00"
+  },
+  "sizes": {
+    "ratio": 0.489,
+    "geek_bytes": 11966888,
+    "unrust_bytes": 5855232
+  },
+  "enumeration": {
+    "runs": 20,
+    "programs_found": 252,
+    "min_ms": 75.93,
+    "median_ms": 93.54,
+    "max_ms": 106.14
+  },
+  "startup": {
+    "runs": 5,
+    "unrust_ram_mb_median": 94.1,
+    "geek_ram_mb_median": 37.6,
+    "geek_median_ms": 281.4,
+    "unrust_median_ms": 112.8
+  }
+}

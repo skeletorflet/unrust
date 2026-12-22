@@ -1,0 +1,10 @@
+[package]
+name = "unrust-updater"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ureq.workspace = true
+sha2.workspace = true
+serde_json.workspace = true
